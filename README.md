@@ -4,7 +4,7 @@ Repro for a bug in the iOS SDK (dotnet/macios): after a NuGet package version ch
 
 Upstream issue: (to be filed)
 
-CI: (run link added after the first run)
+CI: [run 47293392543](https://github.com/TheCodeTraveler/macios-stale-binding-resources-repro/actions/runs/47293392543) (commit 96490ee)
 
 ## Repro
 
@@ -47,13 +47,13 @@ Every leg also checks that its first build succeeded and extracted the right bin
 
 - `ResolveNativeReferences` extracts each binding resource package into `$(IntermediateOutputPath)/<zip file name>/` ([ResolveNativeReferences.cs](https://github.com/dotnet/macios/blob/0badf7e52438255b3ff44d8910e502153214d0c1/msbuild/Xamarin.MacDev.Tasks/Tasks/ResolveNativeReferences.cs#L83-L86)), keyed by file name only, not by package path or version.
 - `CompressionHelper.TryDecompress` skips extraction when the zip's modified time is not newer than the extraction's `.stamp` ([Decompress.cs](https://github.com/dotnet/macios/blob/0badf7e52438255b3ff44d8910e502153214d0c1/msbuild/Xamarin.MacDev.Tasks/Decompress.cs#L107-L112), [FileCopier.IsUptodate](https://github.com/dotnet/macios/blob/0badf7e52438255b3ff44d8910e502153214d0c1/tools/common/FileCopier.cs#L242-L264)).
-- NuGet restores package files with their build-time modified times, so a package version built earlier than the stamp is never extracted. Here 11.0.10's zip dates from 2026-11-09 and every stamp is written later.
+- NuGet restores package files with their build-time modified times, so a package version built earlier than the stamp is never extracted. Here 11.0.10's zip dates from 2026-11-09 20:18 UTC (11.0.0's from 2026-11-06 23:49 UTC), and every stamp is written later.
 - `unzip -u -o` (Decompress.cs) would also skip older entries after a re-extraction.
 
-Related: [dotnet/macios#27044](https://github.com/dotnet/macios/issues/27044) and [dotnet/macios#27105](https://github.com/dotnet/macios/pull/27105) fix the same kind of problem for managed and AOT files; #27105 does not touch this path.
+Related: [dotnet/macios#27044](https://github.com/dotnet/macios/issues/27044) and [dotnet/macios#27105](https://github.com/dotnet/macios/pull/27105) fix the same kind of problem for managed and AOT files; that PR does not touch this path.
 
 ## Recommended fix
 
 - Record the zip's full path, length and modified time (or a hash) in the stamp; extract unless all match.
-- On a mismatch, delete the extracted folder first and drop `-u` from `unzip`.
+- On a mismatch, delete the extracted resource first, which makes `unzip -u` safe without other changes.
 - Check `_DecompressPlugIns` and `_DecompressXpcServices`, which use the same pattern.
