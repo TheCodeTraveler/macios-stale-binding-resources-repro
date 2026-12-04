@@ -18,7 +18,8 @@ say() { echo "$*" | tee -a "$SUMMARY"; }
 fail() { say "LEG-FAILED: $*"; echo "{\"leg\":\"$LEG\",\"passed\":false,\"reason\":\"$*\"}" > "$RESULTS/results.json"; exit 1; }
 
 build_with_maui() {
-	local version="$1" log="$LOGS/build-$version-$2.log"
+	local version="$1"
+	local log="$LOGS/build-$version-$2.log"
 	dotnet build "$PROJECT" -c Release -f net11.0-ios -p:MauiVersion="$version" -p:Deterministic=true > "$log" 2>&1
 	local rc=$?
 	say "build with MAUI $version -> exit code $rc (log: $log)"
