@@ -2,7 +2,7 @@
 
 Repro for a bug in the iOS SDK (dotnet/macios): after a NuGet package version change, an incremental build links the binding resource package extracted for the previous version. Upgrading MAUI 11.0.0 to 11.0.10 without a clean build fails to link; downgrading silently ships the newer native code.
 
-Upstream issue: (to be filed)
+Upstream issue: [dotnet/macios#27634](https://github.com/dotnet/macios/issues/27634)
 
 CI: [run 47293392543](https://github.com/TheCodeTraveler/macios-stale-binding-resources-repro/actions/runs/47293392543) (commit 96490ee)
 
