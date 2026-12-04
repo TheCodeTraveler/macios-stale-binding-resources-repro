@@ -1,0 +1,102 @@
+name: repro
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  leg:
+    name: ${{ matrix.leg }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: upgrade-bug
+            expectation: "Bug: build 11.0.0, then 11.0.10 in the same obj folder, fails to link (undefined MauiKeyValueObserver); obj still holds the 11.0.0 binary"
+          - leg: upgrade-control
+            expectation: "Control: same two builds, but the extraction folder is deleted between them; the 11.0.10 build succeeds and obj holds the 11.0.10 binary"
+          - leg: downgrade-bug
+            expectation: "Bug: build 11.0.10, then 11.0.0; the build succeeds but obj still holds the 11.0.10 binary"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Setup locate the newest workload set
+        id: workload
+        shell: bash
+        run: |
+          wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }
+          echo "version=$wv" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install maui-ios workload
+        run: dotnet workload install maui-ios --version ${{ steps.workload.outputs.version }}
+
+      - name: Run and assert the leg
+        shell: bash
+        run: scripts/run-leg.sh "${{ matrix.leg }}"
+
+      - name: Assert the leg wrote its result
+        if: always()
+        shell: bash
+        run: |
+          result="results/${{ matrix.leg }}/results.json"
+          {
+            echo "### ${{ matrix.leg }}"
+            echo ""
+            echo "| Expected | Observed |"
+            echo "|---|---|"
+            if [ -f "$result" ] && grep -q '"passed":true' "$result"; then
+              observed=$(sed -n 's/.*"observed":"\(.*\)".*/\1/p' "$result")
+              echo "| ${{ matrix.expectation }} | PASS: $observed |"
+            else
+              echo "| ${{ matrix.expectation }} | FAIL: $(cat "$result" 2>/dev/null || echo 'no result file, the leg did not complete') |"
+            fi
+            echo ""
+            echo '```'
+            cat "results/${{ matrix.leg }}/summary.txt" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '"passed":true' "$result"
+
+      - name: Upload results and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.leg }}
+          path: |
+            results/
+            logs/
+          if-no-files-found: error
+
+  all-legs:
+    name: all legs behave as expected
+    needs: leg
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assert every leg passed
+        shell: bash
+        run: |
+          result="${{ needs.leg.result }}"
+          echo "Matrix result: $result"
+          {
+            echo "### Overall"
+            echo ""
+            echo "Green only when both bug legs show the bug and the control leg is clean: $result"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$result" = success
