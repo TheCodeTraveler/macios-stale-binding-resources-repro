@@ -22,7 +22,31 @@ build_with_maui() {
 	dotnet build "$PROJECT" -c Release -f net11.0-ios -p:MauiVersion="$version" -p:Deterministic=true > "$log" 2>&1
 	local rc=$?
 	say "build with MAUI $version -> exit code $rc (log: $log)"
+	assert_resolved_maui_version "$version"
 	return $rc
+}
+
+# Without this, a restore that silently kept the previous version would let a leg pass without any version change.
+assert_resolved_maui_version() {
+	local version="$1" other assets="$ROOT/StaleNative/obj/project.assets.json"
+	[ -f "$assets" ] || fail "no project.assets.json after the build with MAUI $version"
+	grep -q "\"Microsoft.Maui.Core/$version\"" "$assets" || fail "restore did not resolve Microsoft.Maui.Core $version"
+	for other in "$OLD_VERSION" "$NEW_VERSION"; do
+		[ "$other" = "$version" ] && continue
+		if grep -q "\"Microsoft.Maui.Core/$other\"" "$assets"; then fail "restore resolved Microsoft.Maui.Core $other as well as $version"; fi
+	done
+	say "restore resolved Microsoft.Maui.Core $version"
+}
+
+record_versions() {
+	local dotnet_root pack
+	say "dotnet --version: $(dotnet --version 2>&1)"
+	say "dotnet workload --version: $(dotnet workload --version 2>&1 | head -n 1)"
+	dotnet_root="$(dirname "$(readlink "$(command -v dotnet)" 2>/dev/null || command -v dotnet)")"
+	pack="$(ls -d "$dotnet_root"/packs/Microsoft.iOS.Sdk.net11.0_*/* 2>/dev/null | sort | tail -n 1)"
+	say "Microsoft.iOS.Sdk pack: ${pack:+$(basename "$(dirname "$pack")")/$(basename "$pack")}"
+	dotnet workload list 2>&1 | grep -i 'ios' | while IFS= read -r line; do say "workload list: $line"; done
+	say "xcodebuild: $(xcodebuild -version 2>&1 | tr '\n' ' ')"
 }
 
 extraction_dir() { find "$ROOT/StaleNative/obj" -type d -name 'Microsoft.Maui.resources.zip' | head -n 1; }
@@ -56,6 +80,7 @@ pass() {
 	exit 0
 }
 
+record_versions
 clean_tree
 case "$LEG" in
 upgrade-bug|upgrade-control)
@@ -72,6 +97,7 @@ upgrade-bug|upgrade-control)
 		[ "$rc" -ne 0 ] || fail "build with MAUI $NEW_VERSION succeeded, expected the link error"
 		grep -q '_OBJC_CLASS_\$_MauiKeyValueObserver' "$LOGS/build-$NEW_VERSION-second.log" || fail "build failed, but not with the MauiKeyValueObserver undefined symbol"
 		if extraction_matches_package "$NEW_VERSION"; then fail "extraction already matches MAUI $NEW_VERSION"; fi
+		extraction_matches_package "$OLD_VERSION" || fail "stale extraction is not the $OLD_VERSION binary either"
 		pass "MAUI $NEW_VERSION build fails with an undefined MauiKeyValueObserver symbol; obj still holds the $OLD_VERSION binary"
 	else
 		[ "$rc" -eq 0 ] || fail "build with MAUI $NEW_VERSION failed after deleting the extraction folder"

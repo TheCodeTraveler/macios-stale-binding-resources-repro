@@ -27,7 +27,7 @@ Same app (`StaleNative/`, a one-page MAUI app), same `obj` folder, only `-p:Maui
 
 ## Versions
 
-- .NET SDK 11.0.100, `maui-ios` workload (newest workload set at run time, Microsoft.iOS.Sdk 27.2.x)
+- .NET SDK 11.0.100, `maui-ios` workload (newest workload set at run time; each leg records the exact `dotnet`, workload, Microsoft.iOS.Sdk and Xcode versions in `results/<leg>/summary.txt`; exact values get pinned here with the CI link)
 - Microsoft.Maui.Controls and Core 11.0.0 and 11.0.10
 - Xcode 27.2, target `net11.0-ios`, `iossimulator-arm64`, Release (build only, no simulator boot)
 
@@ -45,12 +45,12 @@ Every leg also checks that its first build succeeded and extracted the right bin
 
 ## Root cause
 
-- `ResolveNativeReferences` extracts each binding resource package into `$(IntermediateOutputPath)/<zip file name>/` ([ResolveNativeReferences.cs](https://github.com/dotnet/macios/blob/0badf7e5/msbuild/Xamarin.MacDev.Tasks/Tasks/ResolveNativeReferences.cs#L83-L86)), keyed by file name only, not by package path or version.
-- `CompressionHelper.TryDecompress` skips extraction when the zip's modified time is not newer than the extraction's `.stamp` ([Decompress.cs](https://github.com/dotnet/macios/blob/0badf7e5/msbuild/Xamarin.MacDev.Tasks/Decompress.cs#L107-L112), [FileCopier.IsUptodate](https://github.com/dotnet/macios/blob/0badf7e5/tools/common/FileCopier.cs#L242-L264)).
+- `ResolveNativeReferences` extracts each binding resource package into `$(IntermediateOutputPath)/<zip file name>/` ([ResolveNativeReferences.cs](https://github.com/dotnet/macios/blob/0badf7e52438255b3ff44d8910e502153214d0c1/msbuild/Xamarin.MacDev.Tasks/Tasks/ResolveNativeReferences.cs#L83-L86)), keyed by file name only, not by package path or version.
+- `CompressionHelper.TryDecompress` skips extraction when the zip's modified time is not newer than the extraction's `.stamp` ([Decompress.cs](https://github.com/dotnet/macios/blob/0badf7e52438255b3ff44d8910e502153214d0c1/msbuild/Xamarin.MacDev.Tasks/Decompress.cs#L107-L112), [FileCopier.IsUptodate](https://github.com/dotnet/macios/blob/0badf7e52438255b3ff44d8910e502153214d0c1/tools/common/FileCopier.cs#L242-L264)).
 - NuGet restores package files with their build-time modified times, so a package version built earlier than the stamp is never extracted. Here 11.0.10's zip dates from 2026-11-09 and every stamp is written later.
 - `unzip -u -o` (Decompress.cs) would also skip older entries after a re-extraction.
 
-Related: dotnet/macios#27044 and #27105 fix the same kind of problem for managed and AOT files; #27105 does not touch this path.
+Related: [dotnet/macios#27044](https://github.com/dotnet/macios/issues/27044) and [dotnet/macios#27105](https://github.com/dotnet/macios/pull/27105) fix the same kind of problem for managed and AOT files; #27105 does not touch this path.
 
 ## Recommended fix
 
