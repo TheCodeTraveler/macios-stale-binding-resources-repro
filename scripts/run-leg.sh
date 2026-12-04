@@ -72,7 +72,7 @@ upgrade-bug|upgrade-control)
 		[ "$rc" -ne 0 ] || fail "build with MAUI $NEW_VERSION succeeded, expected the link error"
 		grep -q '_OBJC_CLASS_\$_MauiKeyValueObserver' "$LOGS/build-$NEW_VERSION-second.log" || fail "build failed, but not with the MauiKeyValueObserver undefined symbol"
 		if extraction_matches_package "$NEW_VERSION"; then fail "extraction already matches MAUI $NEW_VERSION"; fi
-		pass "MAUI $NEW_VERSION build fails with undefined _OBJC_CLASS_\$_MauiKeyValueObserver; obj still holds the $OLD_VERSION binary"
+		pass "MAUI $NEW_VERSION build fails with an undefined MauiKeyValueObserver symbol; obj still holds the $OLD_VERSION binary"
 	else
 		[ "$rc" -eq 0 ] || fail "build with MAUI $NEW_VERSION failed after deleting the extraction folder"
 		extraction_matches_package "$NEW_VERSION" || fail "extraction does not match MAUI $NEW_VERSION after re-extraction"
